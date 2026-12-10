@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="用可旋转的示意图认识点云、XYZ 三维坐标和脉冲式 3D 激光雷达的测距原理。">
+  <title>点云是什么？｜3D 激光雷达入门</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f7f6f0;
+      --ink: #162622;
+      --muted: #4c6158;
+      --rule: #d6ddd4;
+      --dark: #101d1b;
+      --mint: #b8f3d5;
+      --green: #1b684e;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      line-height: 1.75;
+      background: var(--paper);
+      color: var(--ink);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body, figure { margin: 0; }
+    h1, h2, h3, p { margin: 0; }
+    a { color: inherit; text-underline-offset: .23em; }
+    :focus-visible { outline: 2px solid #4b9073; outline-offset: 4px; }
+    button, select { font: inherit; }
+    code, .formula, .reading {
+      font-family: ui-monospace, "Cascadia Code", "Noto Sans Mono", monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    code { color: var(--green); font-weight: 650; }
+    .wrap { width: min(1080px, calc(100% - 48px)); margin-inline: auto; }
+    .hero { background: var(--dark); color: #eff9f0; padding: 24px 0 38px; }
+    .masthead {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px 24px; flex-wrap: wrap; border-bottom: 1px solid #385048; padding-bottom: 17px;
+      color: #c8dbd0; font-size: .875rem;
+    }
+    .masthead strong { color: var(--mint); letter-spacing: .11em; }
+    .masthead nav { display: flex; gap: 6px 20px; flex-wrap: wrap; }
+    .masthead a { text-decoration: none; }
+    .masthead a:hover { text-decoration: underline; }
+    .hero-grid {
+      display: grid; grid-template-columns: minmax(0, .81fr) minmax(0, 1.19fr);
+      gap: clamp(24px, 4vw, 56px); align-items: center; padding-top: 36px;
+    }
+    h1 { font-size: clamp(2.5rem, 5.8vw, 4.7rem); line-height: 1.15; letter-spacing: -.055em; }
+    .hero-copy p { margin-top: 22px; color: #d0e0d6; max-width: 31em; font-size: 1.04rem; }
+    .hero code { color: var(--mint); }
+    .hero-view { background: #152723; border-radius: 15px; overflow: hidden; border: 1px solid #385048; }
+    canvas { display: block; width: 100%; }
+    #cloud { height: clamp(200px, 31vw, 340px); }
+    .hero-view figcaption {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px;
+      padding: 8px 15px 10px; border-top: 1px solid #385048; color: #c8dbd0; font-size: .83rem;
+    }
+    .hero-view button { background: transparent; border-color: #75988a; color: #eff9f0; }
+    .hero-view button:hover { background: #28443a; }
+    main { padding: 16px 0 46px; }
+    section { padding: clamp(35px, 5vw, 65px) 0; scroll-margin-top: 12px; }
+    section + section { border-top: 1px solid var(--rule); }
+    h2 { font-size: clamp(1.6rem, 3.2vw, 2.35rem); line-height: 1.28; letter-spacing: -.025em; }
+    h3 { font-size: 1.06rem; line-height: 1.45; }
+    .intro { max-width: 47em; margin: 14px 0 25px; color: var(--muted); }
+    .split { display: grid; grid-template-columns: minmax(0, 1.27fr) minmax(0, .73fr); gap: 32px; align-items: start; }
+    .panel { background: #fff; border: 1px solid var(--rule); border-radius: 15px; overflow: hidden; }
+    #axes { height: clamp(235px, 34vw, 345px); background: #edf3ed; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 15px; border-top: 1px solid var(--rule); }
+    .controls label { font-size: .92rem; }
+    select, button {
+      background: #fff; color: var(--ink); border: 1px solid #82968a; border-radius: 7px; padding: 5px 9px;
+    }
+    button { cursor: pointer; }
+    button:hover { background: #e8f2e9; }
+    .reading { display: block; padding: 0 15px 12px; color: var(--green); font-weight: 700; }
+    dl { margin: 0 0 19px; }
+    .axes-key > div { display: grid; grid-template-columns: 2.2em 1fr; gap: 9px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+    dt { font-weight: 750; }
+    dd { margin: 0; }
+    .x { color: #a03829; }
+    .y { color: #13644a; }
+    .z { color: #275994; }
+    aside { padding-left: 15px; border-left: 3px solid #75a98b; color: var(--muted); }
+    .example { margin-bottom: 13px; }
+    .pulse {
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+      gap: clamp(8px, 2vw, 22px); text-align: center; background: #eaf1e8;
+      border-radius: 15px; padding: clamp(15px, 3vw, 27px);
+    }
+    .device { display: grid; justify-items: center; gap: 8px; font-size: .87rem; font-weight: 680; }
+    .sensor {
+      display: grid; place-items: center; width: 54px; height: 40px;
+      border-radius: 10px; background: #243d36; box-shadow: inset 0 -6px #172c26;
+    }
+    .sensor::after { content: ""; width: 22px; height: 8px; background: var(--mint); border-radius: 3px; }
+    .wall {
+      width: 43px; height: 48px; border: 1px solid #9f785e; border-radius: 4px;
+      background: repeating-linear-gradient(0deg, #dcb79d 0 10px, #f0d9c5 10px 12px);
+    }
+    .rays { display: grid; gap: 10px; color: #205c48; font-size: .87rem; font-weight: 650; }
+    .ray { position: relative; padding-bottom: 6px; border-bottom: 2px solid; line-height: 1.4; }
+    .ray::after {
+      content: ""; position: absolute; bottom: -4px; right: 0; width: 7px; height: 7px;
+      border-right: 2px solid; border-top: 2px solid; transform: rotate(45deg);
+    }
+    .return { border-bottom-style: dashed; color: #275994; }
+    .return::after { right: auto; left: 0; transform: rotate(-135deg); }
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 25px; padding-left: 24px; margin: 22px 0; }
+    .steps li::marker { color: var(--green); font-weight: 750; }
+    .steps p { color: var(--muted); }
+    .calculation {
+      background: #fff; border: 1px solid var(--rule); border-radius: 12px;
+      padding: 15px 19px; margin-bottom: 22px;
+    }
+    .formula { display: block; color: var(--green); font-size: 1.21rem; font-weight: 700; margin-bottom: 4px; }
+    .detail { max-width: 52em; }
+    .detail p { margin: 11px 0; }
+    .detail .formula { font-size: 1rem; }
+    .summary {
+      border-radius: 12px; background: #eaf1e8; padding: 14px 19px;
+      margin-top: 24px; color: var(--ink);
+    }
+    footer { border-top: 1px solid var(--rule); padding-top: 16px; color: var(--muted); font-size: .86rem; }
+    footer ul { padding-left: 1.3em; margin: 6px 0; }
+    @media (max-width: 720px) {
+      .hero-grid, .split, .steps { grid-template-columns: 1fr; }
+      .hero-grid { padding-top: 25px; }
+      .hero-copy p { margin-top: 13px; }
+      .split { gap: 21px; }
+    }
+    @media (max-width: 420px) {
+      .wrap { width: calc(100% - 30px); }
+      .masthead nav { gap: 4px 13px; }
+      .pulse { gap: 10px; padding-inline: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div class="masthead">
+        <strong>3D 激光雷达入门</strong>
+        <nav aria-label="教程目录">
+          <a href="#coordinates">读懂 XYZ</a>
+          <a href="#ranging">激光怎么测距</a>
+          <a href="#conversion">从距离到点云</a>
+        </nav>
+      </div>
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <h1>点云是什么？</h1>
+          <p>点云是一组空间中的点。3D 激光雷达测到地面、墙面或箱子时，会把获得的回波换算成一个个位置 <code>(x, y, z)</code>。把这些点画在一起，就能看出物体和环境的形状。</p>
+        </div>
+        <figure class="hero-view">
+          <canvas id="cloud" role="img" aria-label="用离散点组成的室内场景，包含地面、墙面和两个箱子">室内点云示意图，散点勾勒出地面、墙面和两个箱子。</canvas>
+          <figcaption>
+            <span>图 1 · 模拟点云。每个亮点对应一个表面位置。</span>
+            <button id="rotate-cloud" type="button" aria-label="旋转点云视角">旋转点云</button>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="coordinates" aria-labelledby="coordinates-title">
+      <h2 id="coordinates-title">怎样读一个点的 <code>(x, y, z)</code>？</h2>
+      <p class="intro">先确定原点和三个坐标轴，再读数。这里把雷达的测距参考点简化为原点 <code>O = (0, 0, 0)</code>，采用前、左、上为正方向的坐标系，单位是米。</p>
+      <div class="split">
+        <figure class="panel">
+          <canvas id="axes" role="img" aria-label="三维坐标图，红色 X 轴指向前方，绿色 Y 轴指向左方，蓝色 Z 轴指向上方，虚线分解示例点的坐标" aria-describedby="point-reading">示例点 A 的坐标为 (4, 2, 1) 米，从原点出发向前 4 米、向左 2 米、向上 1 米。</canvas>
+          <figcaption>
+            <div class="controls" aria-label="图 2 的示例点和视角">
+              <label for="point">示例点</label>
+              <select id="point">
+                <option value="0">A · (4, 2, 1)</option>
+                <option value="1">B · (3, −2, −1)</option>
+              </select>
+              <button id="rotate" type="button" aria-label="旋转坐标图视角">旋转视角</button>
+            </div>
+            <output id="point-reading" class="reading" for="point" aria-live="polite">A = (4, 2, 1) m · 前 4、左 2、上 1 米</output>
+          </figcaption>
+        </figure>
+        <div>
+          <h3>三个数字各自表示什么</h3>
+          <dl class="axes-key">
+            <div><dt class="x">x</dt><dd>前后的有符号位移。正值在前，负值在后。</dd></div>
+            <div><dt class="y">y</dt><dd>左右的有符号位移。正值在左，负值在右。</dd></div>
+            <div><dt class="z">z</dt><dd>上下的有符号位移。正值在原点上方，负值在下方。</dd></div>
+          </dl>
+          <p class="example">例如，点 A <code>(4, 2, 1)</code> 表示从原点出发，沿三根轴分别走前 4 米、左 2 米、上 1 米。图中的虚线按这个顺序走到 A。</p>
+          <aside>坐标方向和原点取决于数据采用的坐标系。读取真实数据时，查看设备或文件的说明。同一个点换算到地图坐标系后，坐标值通常会变。</aside>
+        </div>
+      </div>
+    </section>
+
+    <section id="ranging" aria-labelledby="ranging-title">
+      <h2 id="ranging-title">雷达怎样知道墙离它多远？</h2>
+      <p class="intro">以常见的脉冲式 3D 激光雷达为例，它利用光的飞行时间测量沿光束方向的单程距离。</p>
+      <figure class="pulse" role="img" aria-label="上方实线箭头从雷达指向墙面，表示发射脉冲。下方虚线箭头从墙面指回雷达，表示接收回波。">
+        <div class="device"><span class="sensor"></span>雷达</div>
+        <div class="rays">
+          <div class="ray">发射激光脉冲</div>
+          <div class="ray return">接收回波</div>
+        </div>
+        <div class="device"><span class="wall"></span>墙面</div>
+      </figure>
+      <ol class="steps">
+        <li><h3>发射</h3><p>雷达沿一个已知方向发出短激光脉冲。</p></li>
+        <li><h3>接收</h3><p>脉冲照到墙面，一部分光返回接收器。</p></li>
+        <li><h3>算距离</h3><p>用发射到接收的时间差乘以光速，再除以 2，因为光走了一个来回。</p></li>
+      </ol>
+      <div class="calculation">
+        <span class="formula">r = c × Δt ÷ 2</span>
+        <p><var>r</var> 是单程距离，<var>c</var> 是光在空气中的速度（约 3 亿米/秒），<var>Δt</var> 是往返时间。例如，收到回波用了约 100 纳秒，墙上的反射点距雷达约 <strong>15 米</strong>。</p>
+      </div>
+    </section>
+
+    <section id="conversion" aria-labelledby="conversion-title">
+      <h2 id="conversion-title">从距离和方向得到 XYZ</h2>
+      <div class="detail">
+        <p>知道一个点离雷达 10 米，它可能在前方，也可能在左方。再知道发射方向，就可以沿这条光束走 10 米，找到回波对应的位置。</p>
+        <p>把方向分成水平角 <var>θ</var> 和仰角 <var>φ</var>。在本教程的坐标系里，水平角从正 X 轴朝正 Y 轴量，仰角从水平面向上量。先用 <var>r</var> × cos <var>φ</var> 算出光束在水平面上的投影长度，再把它分到 X 轴和 Y 轴。</p>
+        <div class="calculation">
+          <span class="formula">x = r × cos φ × cos θ</span>
+          <span class="formula">y = r × cos φ × sin θ</span>
+          <span class="formula">z = r × sin φ</span>
+          <p>例如，水平向正前方测得 10 米时，两个角都是 0°，得到 <code>(10, 0, 0)</code>。保持水平，向左转 90° 后若也测得 10 米，则得到 <code>(0, 10, 0)</code>。</p>
+        </div>
+        <p>雷达通过旋转扫描或其他光束控制方式覆盖许多方向。用同样的思路换算每次有效回波，得到的空间点集合就是点云。箱子挡住的墙面通常会在点云里留下空白，因为从这个位置发出的光没有照到那里。</p>
+        <p class="summary"><strong>记住这个关系</strong>　往返时间给出距离，光束方向和距离一起给出坐标，许多这样的坐标组成点云。</p>
+      </div>
+    </section>
+
+    <footer>
+      <h3>参考资料</h3>
+      <ul>
+        <li><a href="https://oceanservice.noaa.gov/facts/lidar.html">NOAA · What is lidar?</a></li>
+        <li><a href="https://static.ouster.dev/sensor-docs/image_route1/image_route3/sensor_data/sensor-data.html">Ouster · Sensor Data（坐标系与距离到 XYZ 的转换）</a></li>
+      </ul>
+    </footer>
+  </main>
+
+  <script>
+    const cloud = document.getElementById("cloud");
+    const axes = document.getElementById("axes");
+    const pointSelect = document.getElementById("point");
+    const pointReading = document.getElementById("point-reading");
+    const rotateButton = document.getElementById("rotate");
+    const examples = [[4, 2, 1], [3, -2, -1]];
+    const views = [0.59, 1.03, 1.31];
+    const cloudViews = [0.71, 1.12, 0.33];
+    let view = 0;
+    let cloudView = 0;
+
+    function drawOn(canvas, render) {
+      const { width, height } = canvas.getBoundingClientRect();
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * pixelRatio);
+      canvas.height = Math.round(height * pixelRatio);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.scale(pixelRatio, pixelRatio);
+      render(ctx, width, height);
+    }
+
+    function projection(centerX, centerY, scale, yaw, pitch) {
+      const cosYaw = Math.cos(yaw);
+      const sinYaw = Math.sin(yaw);
+      const cosPitch = Math.cos(pitch);
+      const sinPitch = Math.sin(pitch);
+      return ([x, y, z]) => {
+        const horizontal = x * cosYaw - y * sinYaw;
+        const depth = x * sinYaw + y * cosYaw;
+        return [
+          centerX + horizontal * scale,
+          centerY - (depth * sinPitch + z * cosPitch) * scale,
+          depth * cosPitch - z * sinPitch
+        ];
+      };
+    }
+
+    function stroke(ctx, from, to) {
+      ctx.beginPath();
+      ctx.moveTo(from[0], from[1]);
+      ctx.lineTo(to[0], to[1]);
+      ctx.stroke();
+    }
+
+    function dot(ctx, [x, y], radius) {
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Dots approximate visible surfaces for the illustrated scene.
+    const scene = [];
+    let seed = 457;
+    function random() {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+
+    function sample(count, color, position) {
+      for (let i = 0; i < count; i++) {
+        const xyz = position(random(), random());
+        if (xyz) scene.push({ xyz, color, size: 0.55 + random() * 0.65, alpha: 0.44 + random() * 0.52 });
+      }
+    }
+
+    sample(1400, "#72ad9b", (u, v) => {
+      const x = 0.1 + 8.9 * u;
+      const y = -4 + 8 * v;
+      const insideFirst = x > 3.4 && x < 5.4 && y > .6 && y < 2.65;
+      const insideSecond = x > 5.5 && x < 7 && y > -2.9 && y < -1.15;
+      return insideFirst || insideSecond ? null : [x, y, -1];
+    });
+    sample(660, "#8cbdca", (u, v) => [9, -4 + 8 * u, -1 + 3.5 * v]);
+    sample(480, "#77a8ae", (u, v) => [1 + 8 * u, 4, -1 + 3.5 * v]);
+
+    function sampleBox(x, y, length, width, height, colors) {
+      sample(250, colors[0], (u, v) => [x + length * u, y + width * v, -1 + height]);
+      sample(200, colors[1], (u, v) => [x, y + width * u, -1 + height * v]);
+      sample(200, colors[2], (u, v) => [x + length * u, y, -1 + height * v]);
+    }
+
+    sampleBox(3.4, .6, 2, 2.05, 2.4, ["#ddffe2", "#94e9bb", "#b3f7d4"]);
+    sampleBox(5.5, -2.9, 1.5, 1.75, 1.5, ["#ffe2ab", "#e7ad69", "#ffd197"]);
+
+    function drawCloud() {
+      drawOn(cloud, (ctx, width, height) => {
+        const scale = Math.min(width / 13.1, height / 9.1);
+        const project = projection(width / 2, height * .57, scale, cloudViews[cloudView], .52);
+        const points = scene.map(({ xyz, ...style }) => {
+          const [x, y, z] = xyz;
+          return { position: project([x - 4.6, y, z]), ...style };
+        });
+        points.sort((a, b) => b.position[2] - a.position[2]);
+        for (const point of points) {
+          ctx.fillStyle = point.color;
+          ctx.globalAlpha = point.alpha;
+          dot(ctx, point.position, point.size * Math.min(1.1, scale / 24));
+        }
+      });
+    }
+
+    function drawAxes() {
+      const index = Number(pointSelect.value);
+      const [x, y, z] = examples[index];
+      const name = index === 0 ? "A" : "B";
+      const coords = examples[index].map(value => String(value).replace("-", "−")).join(", ");
+      const directionsText = index === 0 ? "前 4、左 2、上 1 米" : "前 3、右 2、下 1 米";
+      const reading = name + " = (" + coords + ") m · " + directionsText;
+      if (pointReading.textContent !== reading) pointReading.textContent = reading;
+      drawOn(axes, (ctx, width, height) => {
+        const project = projection(width * .44, height * .63, Math.min(width / 11.6, height / 6.7), views[view], .48);
+        const origin = project([0, 0, 0]);
+        ctx.strokeStyle = "#d1dcd2";
+        ctx.lineWidth = 1;
+        for (let i = -2; i <= 5; i++) {
+          stroke(ctx, project([i, -2.8, 0]), project([i, 3.8, 0]));
+        }
+        for (let i = -2; i <= 3; i++) {
+          stroke(ctx, project([-2, i, 0]), project([5.7, i, 0]));
+        }
+
+        ctx.font = "600 14px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const directions = [
+          { id: "X", positive: [5.7, 0, 0], negative: [-2, 0, 0], color: "#a03829", labelOffset: [9, -10] },
+          { id: "Y", positive: [0, 3.8, 0], negative: [0, -2.8, 0], color: "#13644a", labelOffset: [-10, -10] },
+          { id: "Z", positive: [0, 0, 2.8], negative: [0, 0, -1.4], color: "#275994", labelOffset: [-12, -9] }
+        ];
+        for (const { id, positive, negative, color, labelOffset } of directions) {
+          const end = project(positive);
+          const angle = Math.atan2(end[1] - origin[1], end[0] - origin[0]);
+          ctx.strokeStyle = color;
+          ctx.fillStyle = color;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([3, 4]);
+          stroke(ctx, project(negative), origin);
+          ctx.setLineDash([]);
+          stroke(ctx, origin, end);
+          for (const side of [-1, 1]) {
+            stroke(ctx, end, [end[0] - 8 * Math.cos(angle + side * .49), end[1] - 8 * Math.sin(angle + side * .49)]);
+          }
+          ctx.fillText("+" + id, end[0] + labelOffset[0], end[1] + labelOffset[1]);
+        }
+
+        const path = [origin, project([x, 0, 0]), project([x, y, 0]), project([x, y, z])];
+        ctx.lineWidth = 4.6;
+        ctx.strokeStyle = "#edf3ed";
+        for (let i = 0; i < 3; i++) stroke(ctx, path[i], path[i + 1]);
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([5, 4]);
+        for (let i = 0; i < 3; i++) {
+          ctx.strokeStyle = directions[i].color;
+          stroke(ctx, path[i], path[i + 1]);
+        }
+        ctx.setLineDash([]);
+        const end = path[3];
+        ctx.fillStyle = "#162622";
+        dot(ctx, origin, 3);
+        ctx.fillText("O", origin[0] - 11, origin[1] + 11);
+        dot(ctx, end, 5.5);
+        ctx.fillStyle = "#fff";
+        dot(ctx, end, 2);
+        ctx.fillStyle = "#162622";
+        ctx.fillText(name, end[0] + 12, end[1] + (z > 0 ? -10 : 10));
+      });
+    }
+
+    document.getElementById("rotate-cloud").addEventListener("click", () => {
+      cloudView = (cloudView + 1) % cloudViews.length;
+      drawCloud();
+    });
+    pointSelect.addEventListener("change", drawAxes);
+    rotateButton.addEventListener("click", () => {
+      view = (view + 1) % views.length;
+      drawAxes();
+    });
+    drawCloud();
+    drawAxes();
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === cloud) drawCloud();
+        else drawAxes();
+      }
+    });
+    observer.observe(cloud);
+    observer.observe(axes);
+  </script>
+</body>
+</html>
